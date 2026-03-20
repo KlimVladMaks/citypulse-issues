@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CityPulse — Сообщения о проблемах</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    body {
+      background: #f0f4f8;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      color: #1e3a5f;
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 30px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #2c3e50;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    button {
+      background: #1e3a5f;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #0f2c46;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+    }
+    .status-btn {
+      background: #3b82f6;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      margin-right: 4px;
+    }
+    .status-btn.resolved {
+      background: #10b981;
+    }
+    .status-btn.work {
+      background: #f59e0b;
+    }
+    .delete-btn {
+      background: #ef4444;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      margin-left: 4px;
+    }
+    .delete-btn:hover {
+      background: #dc2626;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: space-between;
+    }
+    .stat-item {
+      background: #eef2ff;
+      border-radius: 12px;
+      padding: 10px 16px;
+      flex: 1;
+      min-width: 120px;
+      text-align: center;
+    }
+    .stat-number {
+      font-size: 1.8rem;
+      font-weight: bold;
+      color: #1e3a5f;
+    }
+    .error {
+      background: #fee2e2;
+      border-left: 4px solid #ef4444;
+      padding: 10px;
+      margin-bottom: 16px;
+      border-radius: 6px;
+      color: #b91c1c;
+    }
+    @media (max-width: 768px) {
+      table, thead, tbody, th, td, tr {
+        display: block;
+      }
+      thead {
+        display: none;
+      }
+      tr {
+        margin-bottom: 16px;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 10px;
+      }
+      td {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border: none;
+        padding: 8px 0;
+      }
+      td::before {
+        content: attr(data-label);
+        font-weight: 600;
+        width: 40%;
+      }
+      .status-btn, .delete-btn {
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🏙️ CityPulse — Сообщения о городских проблемах</h1>
+
+  <div class="card">
+    <h2>📝 Новое обращение</h2>
+    <div id="formError" class="error" style="display: none;"></div>
+    <form id="issueForm">
+      <div class="form-group">
+        <label>Тип проблемы *</label>
+        <select id="type" required>
+          <option value="Выбоина на дороге">Выбоина на дороге</option>
+          <option value="Неработающий фонарь">Неработающий фонарь</option>
+          <option value="Переполненный мусорный бак">Переполненный мусорный бак</option>
+          <option value="Неисправный светофор">Неисправный светофор</option>
+          <option value="Другое">Другое</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Адрес / местоположение *</label>
+        <input type="text" id="address" required placeholder="например, ул. Ленина, 10">
+      </div>
+      <div class="form-group">
+        <label>Описание (необязательно)</label>
+        <textarea id="description" rows="2" placeholder="Дополнительная информация"></textarea>
+      </div>
+      <button type="submit">Отправить сообщение</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>📋 Список обращений</h2>
+    <div id="issuesList">
+      <p>Загрузка...</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📊 Статистика по типам (актуальные обращения)</h2>
+    <div id="stats" class="stats">
+      <p>Загрузка...</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = '/api/issues';
+
+  async function loadIssues() {
+    try {
+      const res = await fetch(API_URL);
+      const issues = await res.json();
+      renderIssues(issues);
+      renderStats(issues);
+    } catch (err) {
+      console.error('Ошибка загрузки:', err);
+      document.getElementById('issuesList').innerHTML = '<p>Ошибка загрузки данных</p>';
+    }
+  }
+
+  function renderIssues(issues) {
+    const container = document.getElementById('issuesList');
+    if (issues.length === 0) {
+      container.innerHTML = '<p>Нет обращений. Будьте первым!</p>';
+      return;
+    }
+
+    const table = document.createElement('table');
+    table.innerHTML = `
+      <thead>
+        <tr><th>ID</th><th>Тип</th><th>Адрес</th><th>Описание</th><th>Статус</th><th>Действие</th>
+      </thead>
+      <tbody id="issuesTableBody"></tbody>
+    `;
+    const tbody = table.querySelector('tbody');
+    issues.forEach(issue => {
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td data-label="ID">${issue.id}</td>
+        <td data-label="Тип">${escapeHtml(issue.type)}</td>
+        <td data-label="Адрес">${escapeHtml(issue.address)}</td>
+        <td data-label="Описание">${escapeHtml(issue.description) || '—'}</td>
+        <td data-label="Статус">${issue.status}</td>
+        <td data-label="Действие" id="action-${issue.id}"></td>
+      `;
+      const actionCell = row.querySelector(`#action-${issue.id}`);
+      
+      // Кнопка смены статуса (если не "Решена")
+      if (issue.status === 'Новая') {
+        const workBtn = document.createElement('button');
+        workBtn.textContent = 'В работу';
+        workBtn.className = 'status-btn work';
+        workBtn.onclick = () => changeStatus(issue.id, 'В работе');
+        actionCell.appendChild(workBtn);
+      } else if (issue.status === 'В работе') {
+        const resolveBtn = document.createElement('button');
+        resolveBtn.textContent = 'Решено';
+        resolveBtn.className = 'status-btn resolved';
+        resolveBtn.onclick = () => changeStatus(issue.id, 'Решена');
+        actionCell.appendChild(resolveBtn);
+      }
+      
+      // Кнопка удаления всегда
+      const deleteBtn = document.createElement('button');
+      deleteBtn.textContent = '🗑️ Удалить';
+      deleteBtn.className = 'delete-btn';
+      deleteBtn.onclick = () => deleteIssue(issue.id);
+      actionCell.appendChild(deleteBtn);
+      
+      tbody.appendChild(row);
+    });
+    container.innerHTML = '';
+    container.appendChild(table);
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+      if (m === '&') return '&amp;';
+      if (m === '<') return '&lt;';
+      if (m === '>') return '&gt;';
+      return m;
+    });
+  }
+
+  // Статистика только по Новая и В работе
+  function renderStats(issues) {
+    // Фильтруем: оставляем только не решённые (статус не "Решена")
+    const activeIssues = issues.filter(issue => issue.status !== 'Решена');
+    const counts = {};
+    activeIssues.forEach(issue => {
+      counts[issue.type] = (counts[issue.type] || 0) + 1;
+    });
+    const statsDiv = document.getElementById('stats');
+    if (Object.keys(counts).length === 0) {
+      statsDiv.innerHTML = '<p>Нет актуальных обращений</p>';
+      return;
+    }
+    statsDiv.innerHTML = '';
+    for (const [type, count] of Object.entries(counts)) {
+      const statItem = document.createElement('div');
+      statItem.className = 'stat-item';
+      statItem.innerHTML = `<div class="stat-number">${count}</div><div>${type}</div>`;
+      statsDiv.appendChild(statItem);
+    }
+  }
+
+  // Отправить новое обращение
+  document.getElementById('issueForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const type = document.getElementById('type').value;
+    const address = document.getElementById('address').value.trim();
+    const description = document.getElementById('description').value.trim();
+
+    if (!address) {
+      showError('Пожалуйста, укажите адрес');
+      return;
+    }
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, address, description })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Ошибка при отправке');
+      }
+      document.getElementById('issueForm').reset();
+      document.getElementById('address').value = '';
+      document.getElementById('description').value = '';
+      hideError();
+      loadIssues();
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  // Изменить статус
+  async function changeStatus(id, newStatus) {
+    try {
+      const res = await fetch(`${API_URL}/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Не удалось изменить статус');
+      }
+      loadIssues();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  // Удалить обращение
+  async function deleteIssue(id) {
+    if (!confirm('Вы уверены, что хотите удалить это обращение?')) return;
+    try {
+      const res = await fetch(`${API_URL}/${id}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Не удалось удалить');
+      }
+      loadIssues(); // обновить список и статистику
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function showError(msg) {
+    const errorDiv = document.getElementById('formError');
+    errorDiv.textContent = msg;
+    errorDiv.style.display = 'block';
+  }
+  function hideError() {
+    const errorDiv = document.getElementById('formError');
+    errorDiv.style.display = 'none';
+  }
+
+  loadIssues();
+</script>
+</body>
+</html>
